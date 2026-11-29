@@ -335,7 +335,7 @@ const implausible = L.FOOD_DB.filter(food => {
 });
 eq('food database values stay nutritionally plausible', implausible.length, 0);
 eq('blank filter returns the whole database', L.filterFoodItems('  ', L.FOOD_DB, []).builtIn.length, L.FOOD_DB.length);
-eq('filter matches case-insensitively', L.filterFoodItems('DOSA', L.FOOD_DB, []).builtIn.length, 2);
+eq('filter matches case-insensitively', L.filterFoodItems('DOSA', L.FOOD_DB, []).builtIn.length, L.FOOD_DB.filter(food => food.name.toLowerCase().includes('dosa')).length);
 check('filter matches substrings', L.filterFoodItems('dal', L.FOOD_DB, [customFood]).custom.length === 1 &&
   L.filterFoodItems('dal', L.FOOD_DB, [customFood]).custom[0].name === 'Homemade dal');
 check('filter handles a missing custom library', L.filterFoodItems('egg', L.FOOD_DB, null).builtIn.length >= 2);

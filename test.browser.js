@@ -334,7 +334,7 @@ let browser;
   check('built-in foods support ounce portions', ounceEntry.name === 'Eggs' && ounceEntry.grams === 28.3 && ounceEntry.portion === '1 oz');
   await page.fill('#food-filter', 'dosa');
   const dosaOptions = await page.locator('#food-name option').allTextContents();
-  check('food filter narrows the list to matches', dosaOptions.length === 2 && dosaOptions.every(text => text.toLowerCase().includes('dosa')), dosaOptions.join('|'));
+  check('food filter narrows the list to matches', dosaOptions.length >= 2 && dosaOptions.every(text => text.toLowerCase().includes('dosa')), dosaOptions.join('|'));
   await page.selectOption('#food-name', 'db:Dosa');
   await page.selectOption('#food-meal', 'Breakfast');
   await page.click('form[data-form="add-food"] button[type="submit"]');

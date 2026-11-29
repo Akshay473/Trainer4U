@@ -45,7 +45,7 @@ const memoryStorage = (() => {
   return { getItem: key => values.has(key) ? values.get(key) : null, setItem: (key, value) => values.set(key, String(value)) };
 })();
 const factory = new Function('ACTIVITY_MULTIPLIERS', 'GOAL_LABELS', 'today', 'dateOffset', 'localStorage', 'DB_KEY', 'SCHEMA_VERSION', 'uid',
-  code + '\nreturn { clamp, round, safeNum, sortedWeights, currentWeight, weightProgress, workoutsLast7, sleepAverage, loggedDays, bmiFor, bmiCategory, weightTrendPerWeek, weightTrendCategory, calorieDrift, proteinGap, sleepDeficit, macroTargets, baseTargets, getInsights, validateOnboarding, validateCustomFood, gramsForPortion, foodEntryFromFood, validateImportData, recipeMatchScore, groceryItemsForRecipe, groceryMerge, groceryText, weekStart, loadDB, esc, escapeHTML, FOOD_DB, filterFoodItems, APP_VERSION, userUnits, kgToLb, lbToKg, cmToIn, inToCm, weightUnit, lengthUnit, displayWeight, displayLength, parseWeightInput, parseLengthInput, heightDisplay, planRationale, isEncryptedExport, validateEncryptedEnvelope, EXERCISES, HOLD_EXERCISES, injuryAvoids, hasEquipment, equipmentScore, repRangeFor, swapMap, swapCandidates, applyPlanSwaps, sessionSetDone, workoutDraftFromSession, sessionBests, isPlateaued, workoutVolume, estimatedOneRepMax, personalRecords, newRecords, FORM_FIGURES, formatRestTime, planEditsFor, setPlanEdit, applyPlanEdits, filterWorkoutHistory, deloadActive, deloadWeight, consistencyCalendar, healthyWeightRange, lookRecommendations, formatBytes, photoCompareIds, photoBeforeAfter, weekReviewSummary };\n');
+  code + '\nreturn { clamp, round, safeNum, sortedWeights, currentWeight, weightProgress, workoutsLast7, sleepAverage, loggedDays, bmiFor, bmiCategory, weightTrendPerWeek, weightTrendCategory, calorieDrift, proteinGap, sleepDeficit, macroTargets, baseTargets, getInsights, validateOnboarding, validateCustomFood, gramsForPortion, foodEntryFromFood, validateImportData, recipeMatchScore, groceryItemsForRecipe, groceryMerge, groceryText, weekStart, loadDB, esc, escapeHTML, FOOD_DB, filterFoodItems, APP_VERSION, userUnits, kgToLb, lbToKg, cmToIn, inToCm, weightUnit, lengthUnit, displayWeight, displayLength, parseWeightInput, parseLengthInput, heightDisplay, planRationale, isEncryptedExport, validateEncryptedEnvelope, EXERCISES, HOLD_EXERCISES, injuryAvoids, hasEquipment, equipmentScore, repRangeFor, swapMap, swapCandidates, applyPlanSwaps, sessionSetDone, workoutDraftFromSession, sessionBests, isPlateaued, workoutVolume, estimatedOneRepMax, personalRecords, newRecords, FORM_FIGURES, formatRestTime, planEditsFor, setPlanEdit, applyPlanEdits, filterWorkoutHistory, deloadActive, deloadWeight, consistencyCalendar, healthyWeightRange, lookRecommendations, formatBytes, photoCompareIds, photoBeforeAfter, weekReviewSummary, plateSetFor, platesFor, warmupSteps };\n');
 const L = factory(ACTIVITY_MULTIPLIERS, GOAL_LABELS, todayMock, dateOffsetMock, memoryStorage, 'trainer4u_db_v2', 2, () => 'test-food-id');
 
 function mkUser(over = {}) {
@@ -762,6 +762,24 @@ check('before/after handles a single pick', L.photoBeforeAfter(photoList, ['b'])
 }
 
 console.log('');
+// --- plate calculator and warm-up sets ---
+const kgSet = L.plateSetFor('metric');
+eq('metric bar is 20 kg', kgSet.bar, 20);
+eq('60 kg loads 20 + 10 per side', JSON.stringify(L.platesFor(60, 20, kgSet.plates).perSide), JSON.stringify([20]));
+eq('100 kg loads 25+15 per side', JSON.stringify(L.platesFor(100, 20, kgSet.plates).perSide), JSON.stringify([25, 15]));
+eq('62.5 kg uses a 1.25 kg pair', JSON.stringify(L.platesFor(62.5, 20, kgSet.plates).perSide), JSON.stringify([20, 1.25]));
+eq('empty-bar weight needs no plates', L.platesFor(20, 20, kgSet.plates).perSide.length, 0);
+eq('below the bar is flagged', L.platesFor(15, 20, kgSet.plates).short, true);
+eq('unloadable weight reports the closest load', L.platesFor(61, 20, kgSet.plates).loaded, 60);
+eq('junk input gives null', L.platesFor('abc', 20, kgSet.plates), null);
+const lbSet = L.plateSetFor('imperial');
+eq('135 lb is one 45 per side', JSON.stringify(L.platesFor(135, lbSet.bar, lbSet.plates).perSide), JSON.stringify([45]));
+eq('225 lb is two 45s per side', JSON.stringify(L.platesFor(225, lbSet.bar, lbSet.plates).perSide), JSON.stringify([45, 45]));
+const warm = L.warmupSteps(100, 20, 2.5);
+eq('warm-up starts with the empty bar', warm[0].weight, 20);
+check('warm-up weights climb and stay under the work weight', warm.every((s, i) => s.weight < 100 && (i === 0 || s.weight > warm[i - 1].weight)));
+eq('no warm-up when the work weight is the bar', L.warmupSteps(20, 20, 2.5).length, 0);
+
 console.log('Passed: ' + passed + '  Failed: ' + failed + '  Blocks extracted: ' + blocks.length);
 if (failed > 0) process.exit(1);
 console.log('All tests passed!');

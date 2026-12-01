@@ -10,7 +10,7 @@ Versions through commit c5b049e927cbf6f9edf84ab3bfba4a3482fd9e5c remain MIT-lice
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Trainer4U — a private, local-only fitness coaching app for workouts, nutrition, recipes, wellness and progress.">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-kjrefXltIXcrTKOhDZeOGb0d8n/FiCuSBi3jnC37vx0='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-XVieXu5q9Mjv2TbNcV6NoHKFmGdDWixXEs+3le8PP9o='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="theme-color" content="#0F172A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="#0F172A">
@@ -1035,7 +1035,7 @@ function toggleTheme() {
    --------------------------------------------------------------------------- */
 // <logic:start>
 // App build version. A test keeps this in sync with the service worker cache name.
-const APP_VERSION = '2026.11.29.1';
+const APP_VERSION = '2026.11.29.2';
 // <logic:end>
 
 // <logic:start>
@@ -2285,6 +2285,51 @@ function kgToLb(kg) { return kg / KG_PER_LB; }
 function lbToKg(lb) { return lb * KG_PER_LB; }
 function cmToIn(cm) { return cm / CM_PER_IN; }
 function inToCm(inches) { return inches * CM_PER_IN; }
+// Barbell helpers: plates per side and warm-up steps, in the user's own units.
+function plateSetFor(units) {
+  return units === 'imperial'
+    ? { bar: 45, plates: [45, 35, 25, 10, 5, 2.5], step: 5 }
+    : { bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], step: 2.5 };
+}
+function platesFor(total, bar, plates) {
+  const target = Number(total);
+  if (!Number.isFinite(target) || target <= 0 || !(bar > 0)) return null;
+  if (target < bar) return { perSide: [], loaded: bar, short: true };
+  let left = round((target - bar) / 2, 3);
+  const perSide = [];
+  for (const plate of plates) {
+    while (left + 1e-9 >= plate) { perSide.push(plate); left = round(left - plate, 3); }
+  }
+  return { perSide, loaded: round(bar + 2 * perSide.reduce((a, b) => a + b, 0), 2), short: false };
+}
+function warmupSteps(work, bar, step) {
+  const target = Number(work);
+  if (!Number.isFinite(target) || target <= bar) return [];
+  const roundTo = value => Math.max(bar, Math.round(value / step) * step);
+  const steps = [{ weight: bar, reps: 10 }, { weight: roundTo(target * 0.4), reps: 5 }, { weight: roundTo(target * 0.6), reps: 3 }, { weight: roundTo(target * 0.8), reps: 2 }];
+  return steps.filter((s, i) => s.weight < target && (i === 0 || s.weight > steps[i - 1].weight));
+}
+function plateCalcMarkup(units, value) {
+  const set = plateSetFor(units);
+  const unit = weightUnit(units);
+  const target = Number(value);
+  let body = '<p class="small muted">Type the total weight you want on the bar. The bar itself counts (' + set.bar + ' ' + unit + ').</p>';
+  if (Number.isFinite(target) && target > 0) {
+    const res = platesFor(target, set.bar, set.plates);
+    if (res.short) {
+      body = '<p class="small">That is lighter than the empty bar (' + set.bar + ' ' + unit + ').</p>';
+    } else {
+      const side = res.perSide.length ? res.perSide.map(p => '<span class="pill">' + p + '</span>').join(' ') : '<span class="muted">no plates</span>';
+      body = '<p class="small"><strong>Each side:</strong> ' + side + ' <span class="muted">(' + unit + ')</span></p>' +
+        (res.loaded !== target ? '<p class="small muted">Closest you can load is ' + res.loaded + ' ' + unit + ' with these plates.</p>' : '');
+      const warm = warmupSteps(target, set.bar, set.step);
+      if (warm.length) {
+        body += '<p class="small" style="margin-top:8px"><strong>Warm-up:</strong> ' + warm.map(w => w.weight + ' ' + unit + ' × ' + w.reps).join(' · ') + '</p>';
+      }
+    }
+  }
+  return body;
+}
 function weightUnit(units) { return units === 'imperial' ? 'lb' : 'kg'; }
 function lengthUnit(units) { return units === 'imperial' ? 'in' : 'cm'; }
 function displayWeight(kg, units) {
@@ -4745,6 +4790,13 @@ function renderTrainer() {
           </div>
         </div>`;
       }).join('')}
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Plate calculator</h2><span class="pill">Barbell</span></div>
+      <label class="small" for="plate-target">Total weight on the bar (${weightUnit(userUnits(u))})</label>
+      <input type="number" id="plate-target" inputmode="decimal" min="0" step="any" placeholder="e.g. ${userUnits(u) === 'imperial' ? '135' : '60'}" autocomplete="off">
+      <div id="plate-result" aria-live="polite" style="margin-top:8px">${plateCalcMarkup(userUnits(u), '')}</div>
     </div>
 
     <div class="card">
@@ -8085,6 +8137,11 @@ document.addEventListener('input', event => {
     if (list) list.innerHTML = workoutHistoryRowsMarkup(filtered.slice(0, 12), active);
     const pill = document.getElementById('history-count');
     if (pill) pill.textContent = historyCountLabel(filtered.length, state.user.logs.workouts.length, active);
+    return;
+  }
+  if (event.target.id === 'plate-target' && state.user) {
+    const out = document.getElementById('plate-result');
+    if (out) out.innerHTML = plateCalcMarkup(userUnits(state.user), event.target.value);
     return;
   }
   if (event.target.id === 'food-filter') {
